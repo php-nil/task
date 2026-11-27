@@ -14,7 +14,7 @@ Nil Framework 的定时任务组件，基于 Symfony Console 和 Doctrine DBAL �
 - 支持按命名空间自动解析任务类（`ClassCollecter`）
 - 任务类完整类名（FQCN）兜底解析（`FqcnCollecter`，自动注入，无需装配）
 - 控制台命令行轮询执行，支持运行时长、轮询间隔、时间偏移、空闲退出
-- 计划任务子模块（Plan）：按周期（每周 / 每隔几天 / 每月 / 月末 / 间隔相位）自动生成当日任务
+- 计划任务子模块（Plan）：按周期（每周 / 每隔几天 / 每月 / 月末 / 间隔相位 / 日内重复）自动生成当日任务
 
 ## 环境要求
 
@@ -245,11 +245,15 @@ if (false !== $batch) {
 | month | 每月第几天（1-31，31 仅在有 31 天的月份生效） | `{"month":15}` |
 | month_end | 当月倒数第几天（1=当月最后一天，1-31），各月天数不同时很有用 | `{"month_end":1}`、`{"month_end":[1,2]}` |
 | day_offset | [间隔, 偏移]，每隔 N 天偏移 M 天（间隔正整数，0 ≤ 偏移 < 间隔）；多组用数组 | `{"day_offset":[3,1]}`、`{"day_offset":[[3,0],[3,1]]}` |
+| day_windows | 日内时间窗列表，用于同一天多次执行；每项 `{begin, end, period}`，从 `begin` 起每 `period` 分钟生成一个时刻，直到不超过 `end`（`end` 端点若恰好落在步进上会被包含） | `{"day_windows":[{"begin":"09:20","end":"22:39","period":60}]}` |
 
-- 多个维度之间为**「或」**关系，任一命中即创建当日任务；
+- 多个日期维度之间为**「或」**关系，任一命中即创建当日任务；
 - 周期为空（`{}` 或未设置）表示**每天执行**；
 - `{"day_offset":[N,0]}` 等价于 `{"day":N}`；偏移用于区分同一间隔下的不同相位，如 `[3,0]` 与 `[3,1]` 错开一天；
-- 越界取值（如 `week:8`、`month:0`、`day_offset:[3,5]`）会在写入时抛出 `InvalidArgumentException`。
+- `day_windows` 只决定**当日执行时刻**，不参与日期判断；**必须搭配至少一个日期维度**（`week`/`day`/`month`/`month_end`/`day_offset`）并命中才触发——仅配置 `day_windows` 而无日期维度时不会执行；
+- `day_windows` 非空时**覆盖** `runtime`（`runtime` 仍必填，仅在未配置时间窗时生效）；
+- 多个时间窗产生的相同时刻会按分钟自动去重；`begin`/`end` 必须为 `HH:MM`，`period` 必须为正整数（分钟），`end` 不得早于 `begin`；
+- 越界取值（如 `week:8`、`month:0`、`day_offset:[3,5]`、`day_windows` 中非法时间）会在写入时抛出 `InvalidArgumentException`。
 
 ### 3. 管理接口
 
@@ -293,7 +297,7 @@ NilTask\Plan\PlanScanTask::ensureScheduled();
 1. **当日补扫**：安装时创建的扫描任务执行时间为当日 00:00（通常已过点），会被立即拉起，`PlanScanner` 读取已启用计划，把命中周期的任务按当日 `HH:MM` 加入队列；
 2. **凌晨执行**：此后扫描任务每天 00:00 到期，被轮询中的 `task` 执行器拉起；
 3. **自我延续**：扫描任务执行后**先**把次日 00:00 的扫描任务加入队列（即使当日扫描失败也不中断调度链），再执行当日扫描，日复一日；
-4. **幂等去重**：扫描任务与业务任务均以日期序号作为 `doid`——每个任务每天至多一条，同日重复扫描自动跳过；不同日期为独立记录，前一天的任务滞留（如执行器停机、执行中断）不会阻塞后续日期任务；执行器恢复后会按 `timetorun` 先后依次补执行各日任务。
+4. **幂等去重**：扫描任务与业务任务均以日期序号作为 `doid`——每个任务每天至多一条，同日重复扫描自动跳过；不同日期为独立记录，前一天的任务滞留（如执行器停机、执行中断）不会阻塞后续日期任务；执行器恢复后会按 `timetorun` 先后依次补执行各日任务。配置了 `day_windows` 的计划，其当日每个时刻使用「日期序号 × 1440 + 当天分钟数」作为 `doid`，因此同一天可生成多条任务且各自独立去重。
 
 已过执行时间的计划会以过去时间入队，由任务执行器立即补执行。因此只需保证 `task` 命令常驻轮询（如 `php bin/console task --duration=3600`，由系统进程守护），计划任务即可每天自动生成。
 
@@ -326,7 +330,7 @@ NilTask\Plan\PlanScanTask::ensureScheduled();
 | taskclass | string(190) | 任务名（Collecter 链可解析，可为短名/FQCN/自定义标识） |
 | runtime | string(5) | 任务执行时间，如 `10:23`（HH:MM） |
 | enabled | smallint unsigned | 是否启用（1是 / 0否，默认 1） |
-| cycle | json | 周期，如 `{"week":1,"day":2,"month":3,"month_end":1,"day_offset":[3,1]}`，空表示每天 |
+| cycle | json | 周期，如 `{"week":1,"day":2,"month":3,"month_end":1,"day_offset":[3,1],"day_windows":[{"begin":"09:20","end":"22:39","period":60}]}`，空表示每天 |
 
 索引：主键 `id`；普通索引 `(enabled)`；唯一索引 `(name)`。
 

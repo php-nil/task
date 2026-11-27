@@ -43,7 +43,10 @@ final class PlanTask
      * @param string $taskClass 任务名（由 Collecter 链解析，可为短名/FQCN/自定义标识）
      * @param string $runtime 任务执行时间，如 10:23
      * @param bool $enabled 是否启用
-     * @param array<string,mixed> $cycle 周期，如 {"week":1,"day":2,"month":3}，空数组表示每天
+     * @param array<string,mixed> $cycle 周期，如 {"week":1,"day":2,"month":3}，空数组表示每天；
+     *                                   可用 day_windows 在同一天内按间隔重复执行，
+     *                                   如 {"day_windows":[{"begin":"09:20","end":"22:39","period":60}]}
+     *                                   （非空时覆盖 runtime）
      * @return int|false 新计划ID，失败返回 false
      */
     public function add(string $name, string $taskClass, string $runtime, bool $enabled = true, array $cycle = []): int|false
