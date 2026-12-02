@@ -12,9 +12,10 @@ use NilTask\Task;
  * PlanScanTask 负责，本类不关心何时被调用。
  *
  * 执行时刻来源：
- * - cycle 配置了 day_windows 时，按每个时间窗（begin/end/period）在当日内
+ * - runtime 的单个 HH:MM 始终入队；
+ * - cycle 配置了 day_windows 时，再按每个时间窗（begin/end/period）在当日内
  *   生成多个时刻，各时刻以独立 doid 入队，实现同一天多次执行；
- * - 否则沿用 runtime 的单个 HH:MM。
+ * - 两类时刻按分钟去重后一起入队。
  */
 final class PlanScanner
 {
@@ -59,17 +60,23 @@ final class PlanScanner
 
             ++$report['matched'];
 
-            // 执行时刻：day_windows 优先，按窗口在当日内展开为多个时刻；
-            // 未配置时回退到 runtime 的单个 HH:MM
-            $slots = $cycle->timesForDate($date);
+            // 执行时刻：runtime 始终生效；配置了 day_windows 时再叠加
+            // 窗口在当日内展开的多个时刻，相同分钟自动去重
+            $windows = $cycle->timesForDate($date);
+            [$hour, $minute] = array_map('intval', explode(':', $row['runtime']));
 
-            if ([] === $slots) {
-                [$hour, $minute] = array_map('intval', explode(':', $row['runtime']));
-                $slots = [$date->setTime($hour, $minute)];
-                $intraday = false;
-            } else {
-                $intraday = true;
+            $intraday = [] !== $windows;
+            $slots = $windows;
+            $slots[] = $date->setTime($hour, $minute);
+
+            $unique = [];
+
+            foreach ($slots as $when) {
+                $unique[$when->format('H:i')] = $when;
             }
+
+            ksort($unique);
+            $slots = array_values($unique);
 
             foreach ($slots as $when) {
                 // 相对当前时刻的偏移（已过点则为负数，入队后立即补执行）

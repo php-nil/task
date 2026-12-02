@@ -46,7 +46,7 @@ final class PlanTask
      * @param array<string,mixed> $cycle 周期，如 {"week":1,"day":2,"month":3}，空数组表示每天；
      *                                   可用 day_windows 在同一天内按间隔重复执行，
      *                                   如 {"day_windows":[{"begin":"09:20","end":"22:39","period":60}]}
-     *                                   （非空时覆盖 runtime）
+     *                                   （与 runtime 共同生效，时刻重复时自动去重）
      * @return int|false 新计划ID，失败返回 false
      */
     public function add(string $name, string $taskClass, string $runtime, bool $enabled = true, array $cycle = []): int|false

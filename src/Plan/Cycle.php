@@ -23,7 +23,7 @@ namespace NilTask\Plan;
  *
  * 日期维度（week/day/month/month_end/day_offset）之间为「或」关系：任一命中即创建当日任务；
  * 周期为空（{} 或未设置）时每天都执行。
- * day_windows 不参与日期判断，仅在该日命中后决定当日执行时刻；非空时覆盖 runtime。
+ * day_windows 不参与日期判断，仅在该日命中后额外增加当日执行时刻；runtime 始终保留并共同生效。
  * day_windows 必须依赖日期维度生效：只配置 day_windows 而无任何日期维度时不会触发。
  */
 final class Cycle

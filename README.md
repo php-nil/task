@@ -251,7 +251,7 @@ if (false !== $batch) {
 - 周期为空（`{}` 或未设置）表示**每天执行**；
 - `{"day_offset":[N,0]}` 等价于 `{"day":N}`；偏移用于区分同一间隔下的不同相位，如 `[3,0]` 与 `[3,1]` 错开一天；
 - `day_windows` 只决定**当日执行时刻**，不参与日期判断；**必须搭配至少一个日期维度**（`week`/`day`/`month`/`month_end`/`day_offset`）并命中才触发——仅配置 `day_windows` 而无日期维度时不会执行；
-- `day_windows` 非空时**覆盖** `runtime`（`runtime` 仍必填，仅在未配置时间窗时生效）；
+- `day_windows` 与 `runtime` **共同生效**：`runtime` 时刻始终入队，配置时间窗后额外按窗口展开多个时刻（`runtime` 仍必填）；
 - 多个时间窗产生的相同时刻会按分钟自动去重；`begin`/`end` 必须为 `HH:MM`，`period` 必须为正整数（分钟），`end` 不得早于 `begin`；
 - 越界取值（如 `week:8`、`month:0`、`day_offset:[3,5]`、`day_windows` 中非法时间）会在写入时抛出 `InvalidArgumentException`。
 
